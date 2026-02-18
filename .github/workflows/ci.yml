@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  JAVA_VERSION: '21'
+  MAVEN_OPTS: -Xmx1024m
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build and run tests
+        run: mvn clean install -DskipTests=false -B
+
+      - name: Build Docker images (no push)
+        run: |
+          for dir in services/*/; do
+            name=$(basename "$dir")
+            if [ -f "$dir/Dockerfile" ]; then
+              echo "Building Docker image for $name"
+              mvn -f "${dir}pom.xml" -q package -DskipTests
+              docker build -t "$name:ci" "$dir"
+            fi
+          done
+
+  # Optional: push to ECR on main/develop (requires AWS credentials in repo secrets)
+  push-ecr:
+    needs: build-and-test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: full
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+        continue-on-error: true
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        continue-on-error: true
+
+      - name: Build, tag and push images to ECR
+        if: steps.login-ecr.outcome == 'success'
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: microservice-apps
+        run: |
+          for dir in services/*/; do
+            name=$(basename "$dir")
+            if [ -f "$dir/Dockerfile" ]; then
+              mvn -f "${dir}pom.xml" -q package -DskipTests
+              docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY/$name:${{ github.sha }}" "$dir"
+              docker push "$ECR_REGISTRY/$ECR_REPOSITORY/$name:${{ github.sha }}"
+            fi
+          done
+        continue-on-error: true

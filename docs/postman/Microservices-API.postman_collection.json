@@ -1,0 +1,330 @@
+{
+  "info": {
+    "name": "Microservices API",
+    "description": "API endpoints for local testing. Use **Gateway** base URL (http://localhost:8080) so all requests go through the API Gateway. Ensure Eureka, Config Server, and backend services are running (see DEPLOYMENT.md).\n\n**Auth flow:** 1) Register or Login → 2) Use `accessToken` in Authorization header (or set `userId` from token/sub in X-User-Id where required).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "userId", "value": "test-user-id" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "orderId", "value": "" },
+    { "key": "paymentId", "value": "" },
+    { "key": "productId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Register a new user. Min password length: 8. Returns accessToken, refreshToken."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.userId) pm.collectionVariables.set('userId', json.userId);",
+                  "  if (json.accessToken) pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Login. Saves userId, accessToken, refreshToken to collection variables. Use this userId in X-User-Id for Users/Orders/Payments (not email)."
+          }
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/refresh",
+            "description": "Get new access token using refresh token."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users (Profiles)",
+      "item": [
+        {
+          "name": "Get my profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": "Requires X-User-Id (use sub from JWT or test userId)."
+          }
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test User\",\n  \"address\": \"123 Main St\",\n  \"preferences\": \"{}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/users/me",
+            "description": "Update profile for the user identified by X-User-Id."
+          }
+        },
+        {
+          "name": "Get profile by userId",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/users/{{userId}}",
+            "description": "Get another user's profile by userId."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "Create order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.id) pm.collectionVariables.set('orderId', json.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{productId}}\",\n      \"quantity\": 2,\n      \"price\": 19.99\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/orders",
+            "description": "Create order. Requires X-User-Id. Sets orderId variable from response."
+          }
+        },
+        {
+          "name": "Get my orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "description": "List orders for the user (X-User-Id)."
+          }
+        },
+        {
+          "name": "Get order by id",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}",
+            "description": "Get single order. User can only access their own orders."
+          }
+        },
+        {
+          "name": "Update order status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/status?status=PAID",
+            "description": "Valid transitions: CREATED→CANCELLED|PAID, PAID→SHIPPED, SHIPPED→DELIVERED."
+          }
+        },
+        {
+          "name": "Cancel order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-User-Id", "value": "{{userId}}" }],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/cancel",
+            "description": "Cancel order. Only CREATED orders can be cancelled."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List products",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products",
+            "description": "Optional query: categoryId."
+          }
+        },
+        {
+          "name": "Get product by id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Get single product. Set productId in collection variables after creating one."
+          }
+        },
+        {
+          "name": "Create product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.id) pm.collectionVariables.set('productId', json.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"cat-1\",\n  \"name\": \"Sample Product\",\n  \"description\": \"Description\",\n  \"unitPrice\": 29.99,\n  \"stockQuantity\": 100\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products",
+            "description": "Create product. Sets productId from response."
+          }
+        },
+        {
+          "name": "Update product",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"cat-1\",\n  \"name\": \"Updated Product\",\n  \"description\": \"Updated desc\",\n  \"unitPrice\": 39.99,\n  \"stockQuantity\": 80\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Update product by id."
+          }
+        },
+        {
+          "name": "Delete product",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}",
+            "description": "Delete product by id."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "Create payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const json = pm.response.json();",
+                  "  if (json.id) pm.collectionVariables.set('paymentId', json.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-User-Id", "value": "{{userId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}", "disabled": false }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"{{orderId}}\",\n  \"amount\": 99.99\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/payments",
+            "description": "Create payment for an order. Optional Idempotency-Key. Sets paymentId from response."
+          }
+        },
+        {
+          "name": "Get payment by id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/payments/{{paymentId}}",
+            "description": "Get payment status."
+          }
+        },
+        {
+          "name": "Complete payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/payments/{{paymentId}}/complete?externalId=ext-123",
+            "description": "Mark payment as completed. Optional query: externalId."
+          }
+        },
+        {
+          "name": "Fail payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/payments/{{paymentId}}/fail?reason=insufficient_funds",
+            "description": "Mark payment as failed. Optional query: reason."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health (Gateway)",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Gateway actuator health. Use to verify gateway is up."
+          }
+        }
+      ]
+    }
+  ]
+}

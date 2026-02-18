@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars and set values (do not commit terraform.tfvars)
+
+aws_region   = "us-east-1"
+environment  = "dev"
+project_name = "microservice-apps"
+vpc_cidr     = "10.0.0.0/16"
+
+db_allocated_storage = 20
+db_instance_class    = "db.t3.micro"
+# db_password must be set via TF_VAR_db_password or in terraform.tfvars
+
+eks_node_instance_types = ["t3.small"]
+eks_desired_size        = 2

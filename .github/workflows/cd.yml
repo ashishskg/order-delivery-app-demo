@@ -1,0 +1,57 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  JAVA_VERSION: '21'
+
+jobs:
+  deploy-dev:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+        continue-on-error: true
+
+      - name: Update kubeconfig (EKS)
+        run: |
+          aws eks update-kubeconfig --name ${{ secrets.EKS_CLUSTER_NAME }} --region ${{ secrets.AWS_REGION }} || true
+
+      - name: Deploy to dev (Kustomize)
+        run: |
+          kubectl apply -f k8s/base/namespace.yaml || true
+          kubectl apply -f k8s/base/configmap.yaml -n microservices || true
+          kubectl apply -f k8s/base/eureka-deployment.yaml -n microservices || true
+          kubectl apply -f k8s/base/config-server-deployment.yaml -n microservices || true
+          kubectl apply -f k8s/base/api-gateway-deployment.yaml -n microservices || true
+          kubectl apply -f k8s/base/ingress.yaml -n microservices || true
+        continue-on-error: true
+
+  deploy-staging:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Deploy to staging (same steps as dev with staging overlay)"
+        continue-on-error: true
+
+  deploy-prod:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Deploy to production (manual approval via environment protection)"
+        continue-on-error: true

@@ -1,0 +1,7 @@
+# Default config for all services (overridden by service-specific files)
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URI:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true

@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: microservices
+resources:
+  - base/namespace.yaml
+  - base/configmap.yaml
+  - base/eureka-deployment.yaml
+  - base/config-server-deployment.yaml
+  - base/api-gateway-deployment.yaml
+  - base/ingress.yaml
+# Overlays: k8s/overlays/dev, k8s/overlays/staging, k8s/overlays/prod
+# Use: kustomize build k8s/overlays/prod | kubectl apply -f -
